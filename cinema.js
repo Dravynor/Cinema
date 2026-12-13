@@ -79,13 +79,34 @@ function drawScreen(t){
   tex.needsUpdate=true;
 }
 
-const seatG=new THREE.BoxGeometry(.8,.18,.8),backG=new THREE.BoxGeometry(.8,.9,.14),baseG=new THREE.BoxGeometry(.5,.4,.5),armG=new THREE.BoxGeometry(.1,.12,.7),capG=new THREE.BoxGeometry(.8,.05,.16);
+/* leather recliners and wedge wall speakers */
+function rbox(w,h,d,r){const g=new THREE.BoxGeometry(w,h,d,4,4,4),p=g.attributes.position,n=g.attributes.normal,v=new THREE.Vector3(),c=new THREE.Vector3();
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,r-w/2,w/2-r),clamp(v.y,r-h/2,h/2-r),clamp(v.z,r-d/2,d/2-r));v.sub(c).normalize();n.setXYZ(i,v.x,v.y,v.z);v.multiplyScalar(r).add(c);p.setXYZ(i,v.x,v.y,v.z)}
+  return g}
+function merge(list){const pos=[],nor=[];list.forEach(([g,x,y,z,rx])=>{const q=g.toNonIndexed();if(rx)q.rotateX(rx);q.translate(x,y,z);pos.push(...q.attributes.position.array);nor.push(...q.attributes.normal.array)});
+  const o=new THREE.BufferGeometry();o.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));o.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));return o}
+const leather=c=>new THREE.MeshStandardMaterial({color:c,roughness:.45}),tan=leather(0xc98a3d),brown=leather(0x8a5322);
+const arm=rbox(.16,.46,.8,.07),pad=rbox(.17,.07,.5,.03);
+const tanG=merge([[rbox(.62,.17,.72,.07),0,.42,-.02],[rbox(.62,.27,.14,.06),0,.24,-.37],[rbox(.66,.56,.2,.09),0,.74,.36,.12],[rbox(.56,.32,.22,.1),0,1.15,.42,.12],[arm,-.4,.45,0],[arm,.4,.45,0]]);
+const brownG=merge([[rbox(.92,.3,.7,.05),0,.19,.05],[pad,-.4,.7,.08],[pad,.4,.7,.08]]);
+const tableG=merge([[new THREE.BoxGeometry(.22,.03,.24),.4,.75,-.28],[new THREE.CylinderGeometry(.012,.012,.14,6),.4,.83,-.28]]);
+const shadeG=new THREE.CylinderGeometry(.05,.09,.11,10);
 const seatMeshes=[];
-SEATS.forEach(([x,z])=>{
+SEATS.forEach(([x,z],i)=>{
   const g=new THREE.Group();g.position.set(x,fy(z),z);g.userData.cell=[x,z];seatMeshes.push(g);
-  g.add(mesh(seatG,mat(0x9b1c3a),0,.42,0),mesh(backG,mat(0x9b1c3a),0,.95,.4),mesh(baseG,mat(0x4a1020),0,.2,0),mesh(armG,mat(0x4a1020),-.42,.62,.05),mesh(armG,mat(0x4a1020),.42,.62,.05),mesh(capG,bas(0xd4a63a),0,1.42,.4));
+  g.add(mesh(tanG,tan),mesh(brownG,brown),mesh(tableG,mat(0x3a2414)));
+  if(i%2===0)g.add(mesh(shadeG,bas(0xfff0c8),.4,.94,-.28));
   S.add(g);
 });
+{const side=new THREE.Shape();[[0,-.55],[.24,-.55],[.46,.55],[0,.62]].forEach(([d,y],i)=>i?side.lineTo(d,y):side.moveTo(d,y));
+  const body=new THREE.ExtrudeGeometry(side,{depth:.8,bevelEnabled:false});body.rotateY(-Math.PI/2);body.translate(.4,0,0); /* depth now points +z, width along x */
+  const tilt=Math.atan2(.22,1.1),grille=new THREE.BoxGeometry(.66,.98,.04),screw=new THREE.SphereGeometry(.022,6,6),cab=mat(0x34343c),cloth=mat(0x0d0d11),steel=bas(0x9a9aa2);
+  [-1,1].forEach(s=>[-7,-3.5,0,3.5,7].forEach(z=>{
+    const sp=new THREE.Group(),face=new THREE.Group();sp.position.set(s*9.7,fy(z)+3.5,z);sp.rotation.y=-s*Math.PI/2;
+    face.position.set(0,0,.35);face.rotation.x=tilt;face.add(mesh(grille,cloth,0,0,.02));
+    [-.27,.27].forEach(a=>[-.43,.43].forEach(b=>face.add(mesh(screw,steel,a,b,.045))));
+    sp.add(mesh(body,cab),face);S.add(sp);
+  }));}
 
 /* ---------- characters ---------- */
 function limb(w,h,d,m,px,py){const p=new THREE.Group();p.position.set(px,py,0);p.add(mesh(new THREE.BoxGeometry(w,h,d),m,0,-h/2,0));return p}
