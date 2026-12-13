@@ -79,7 +79,9 @@ function on(m){
   else if(m.t==='fx'){gOn=!!m.g;party=!!m.d;toggle('#grav',gOn);toggle('#disco',party)}
   else if(m.t==='set'&&!host)applyRules(m.s);
   else if(m.t==='pong')lag=(performance.now()-m.s)/2000;
+  else if(m.t==='off'&&!host){vid.srcObject=null;$('#time').hidden=false;if(!vid.src)showSim()}
   else if(m.t==='v'&&!host){
+    if(vid.srcObject){playing=m.p;$('#play').textContent=m.p?'Pause':'Play';if(m.p&&vid.paused)vid.play().catch(()=>$('#tap').hidden=false);return}
     if(!useVid||!vid.duration){playing=false;if(m.d)say('Tap Choose video and pick the same file as the host.');return}
     if(m.d&&Math.abs(vid.duration-m.d)>2){playing=false;vid.pause();say('Different video. Choose the same file as the host.');return}
     playing=m.p;$('#play').textContent=m.p?'Pause':'Play';
@@ -91,6 +93,22 @@ function on(m){
   else if(e&&m.t==='r'&&EMOJI.includes(m.em)){const[x,y]=proj(e,1),f=document.createElement('span');f.className='fl';f.textContent=m.em;f.style.left=x+'px';f.style.top=y+'px';$('#labels').append(f);setTimeout(()=>f.remove(),1700)}
 }
 [...document.querySelectorAll('#reacts button')].forEach(b=>b.addEventListener('click',()=>send({t:'r',em:b.textContent})));
+/* live stream: the friend needs no file. 480p, capped bitrate, 2 second buffer */
+let live=true,stage='';
+function tune(call){const pc=call.peerConnection;if(pc)pc.getSenders().forEach(x=>{if(!x.track||x.track.kind!=='video')return;const p=x.getParameters();if(!p.encodings||!p.encodings.length)return;
+  Object.assign(p.encodings[0],{maxBitrate:1200000,maxFramerate:30,scaleResolutionDownBy:Math.max(1,(vid.videoHeight||480)/480)});p.degradationPreference='maintain-framerate';x.setParameters(p).catch(()=>{})})}
+function share(){
+  if(!host||!live||!useVid||vid.paused||!conns.size)return;
+  const get=vid.captureStream||vid.mozCaptureStream;
+  if(!get){say('This browser can’t stream. Friends must choose the same file.');return}
+  const st=get.call(vid);
+  if(!st.getTracks().length){setTimeout(share,500);return} /* not ready yet */
+  conns.forEach((c,id)=>{const old=calls.get(id);if(old&&old.src===vid.src)return;if(old)old.call.close();
+    const call=peer.call(id,st);calls.set(id,{src:vid.src,call});[1500,5000].forEach(ms=>setTimeout(()=>tune(call),ms))});
+}
+vid.addEventListener('playing',()=>setTimeout(share,300));
+$('#live').onclick=()=>{live=!live;$('#live').textContent='Live stream: '+(live?'on':'off');
+  if(live)share();else{calls.forEach(v=>v.call.close());calls.clear();send({t:'off'})}};
 $('#tap').onclick=()=>{vid.play();$('#tap').hidden=true};
 setInterval(()=>{if(!peer)return;P.look=host||rules.chars?$('#look').value:'';send({t:'s',n:name,c:P.look,x:P.x,z:P.z,r:P.m.rotation.y,sit:P.sit});},100);
 const tick=()=>{if(host)send({t:'set',s:rules});if(host)send({t:'v',p:playing,at:vid.currentTime||0,d:useVid?vid.duration||0:0})};
@@ -114,22 +132,27 @@ $('#lf').onsubmit=ev=>{
       try{if(navigator.share)await navigator.share(web?{text,url:link}:{text});else{await navigator.clipboard.writeText(link||code);say('Copied')}}
       catch(x){if(x.name!=='AbortError')prompt('Copy this and send it to friends',link||code)}}};
   if(peer){peer.destroy();peer=null}
-  clearTimeout(window.jt);window.jt=setTimeout(()=>{if(!$('#login').hidden&&peer){peer.destroy();peer=null;$('#err').textContent='Could not connect. Open the https link in Chrome or Safari, check the host page is still open, or try another network.'}},20000);
-  peer=host?new Peer('gcinema-'+code):new Peer();
+  clearTimeout(window.jt);window.jt=setTimeout(()=>{if(!$('#login').hidden&&peer){peer.destroy();peer=null;$('#err').textContent=stage==='server'?'Can’t reach the connection service. Turn off VPN or ad blocker and try again.':'Can’t reach the host. Keep the host’s cinema open on screen. On different networks, add the relay in config.js.'}},20000);
+  const relay=window.RELAY||[],opts=relay.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...relay]}}:undefined;
+  stage='server';peer=host?new Peer('gcinema-'+code,opts):new Peer(opts);
+  peer.on('call',call=>{call.answer();call.on('stream',st=>{
+    try{call.peerConnection.getReceivers().forEach(r=>{if('jitterBufferTarget'in r)r.jitterBufferTarget=2000;else r.playoutDelayHint=2})}catch(x){}
+    if(vid.srcObject!==st)vid.srcObject=st;useVid=true;scrMat.map=vtex;scrMat.needsUpdate=true;$('#time').hidden=true;vid.play().catch(()=>$('#tap').hidden=false)})});
   peer.on('error',x=>{$('#err').textContent=x.type==='peer-unavailable'?'No room with that code. Check it with your host.':'Connection problem ('+x.type+'). Open the https link in Chrome or Safari, not inside another app.';if(!$('#login').hidden){peer.destroy();peer=null}});
   const p=peer,again=()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},1000);
   p.on('disconnected',again);document.addEventListener('visibilitychange',()=>{if(!document.hidden)again()});
   let joined=false;
   peer.on('open',()=>{
     if(joined)return;joined=true;
-    if(host){$('#room').hidden=false;enter();return}
+    if(host){$('#room').hidden=false;$('#live').hidden=false;enter();navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});return}
+    stage='host';
     $('#seek').disabled=true;$('#play').hidden=true;
     hostConn=peer.connect('gcinema-'+code,{reliable:true});
     hostConn.on('open',enter);hostConn.on('data',on);
     hostConn.on('close',()=>say('The host left the room.'));
   });
   peer.on('connection',c=>{
-    c.on('open',()=>{conns.set(c.peer,c)});
+    c.on('open',()=>{conns.set(c.peer,c);setTimeout(share,500)});
     c.on('data',m=>{if(m.t==='ping'){c.send({t:'pong',s:m.s});return}
       if(['set','v'].includes(m.t)||(!rules.fun&&['pop','fx'].includes(m.t))||(!rules.chat&&['c','r'].includes(m.t)))return;if(!rules.chars)m.c='';m.id=c.peer;on(m);conns.forEach(o=>o!==c&&o.open&&o.send(m))});
     c.on('close',()=>{conns.delete(c.peer);calls.delete(c.peer);drop(c.peer);send0({t:'bye',id:c.peer})});

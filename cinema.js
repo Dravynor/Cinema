@@ -320,7 +320,7 @@ function loadFile(f){
   say('Video loaded. Press Play.');
 }
 $('#file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value=''};
-vid.onloadedmetadata=fitScreen;
+vid.onresize=vid.onloadedmetadata=fitScreen;
 vid.onerror=()=>{
   if(!useVid||!curFile)return;
   if(!triedData&&curFile.size<150*1024*1024){
