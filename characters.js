@@ -5,6 +5,7 @@ fetch('items.json?'+Date.now()).then(r=>r.ok?r.json():[]).then(l=>{items=l;l.for
 function apply(e,name){
   if(e.model)e.m.remove(e.model);if(e.mix)mixers.delete(e.mix);if(e.img)e.img.remove();
   e.model=e.mix=e.img=null;e.applied=name;e.m.children.forEach(c=>c.visible=true);
+  if(name.startsWith('custom:')){e.prop=false;buildLook(name).then(m=>{if(e.applied===name){e.model=m;e.m.add(m)}}).catch(()=>say('Could not load that outfit'));return}
   const it=items.find(i=>i.name===name);if(!it)return;
   if(it.type==='gif'){const im=new Image();im.src=it.file;im.style.cssText='position:absolute;left:0;top:0;pointer-events:none';$('#labels').prepend(im);e.img=im;return}
   new THREE.GLTFLoader().load(it.file,g=>{
