@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinema admin</title>
+<style>body{font:16px system-ui;max-width:420px;margin:auto;padding:20px;background:#120d18;color:#f3eefa}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #554766;background:#1d1628;color:inherit}button{background:#ffd166;color:#1a1224;font-weight:700}li button{width:auto;padding:4px 10px;margin-left:8px}[hidden]{display:none}</style>
+<h1>Cinema admin</h1>
+<form id="login"><input id="repo" value="Dravynor/Cinema" required><input id="key" type="password" placeholder="Your GitHub key (token)" required><button>Log in</button></form>
+<div id="panel" hidden>
+<form id="add"><input id="name" placeholder="Character name" maxlength="20" required><input id="file" type="file" accept=".glb,.gif" required><button>Add character</button></form>
+<ul id="list"></ul><button id="out">Log out</button></div>
+<p id="msg" role="status"></p>
+<script>
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
+let repo=localStorage.getItem('repo'),key=localStorage.getItem('key');
+const api=(path,o={})=>fetch('https://api.github.com/repos/'+repo+path,{cache:'no-store',...o,headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'}});
+async function put(path,content,sha){const r=await api('/contents/'+path,{method:'PUT',body:JSON.stringify({message:'admin update',content,sha})});if(!r.ok)throw Error('GitHub error '+r.status)}
+async function read(){const r=await api('/contents/items.json');if(r.status===404)return{items:[]};if(!r.ok)throw Error('GitHub error '+r.status);const j=await r.json();
+  return{sha:j.sha,items:JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))))}}
+const save=(items,sha)=>put('items.json',btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(items)))),sha);
+async function show(){
+  $('#login').hidden=true;$('#panel').hidden=false;
+  const {items}=await read();$('#list').textContent='';
+  items.forEach(it=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=it.name+' ('+it.type+')';b.textContent='Remove';
+    b.onclick=async()=>{try{const now=await read();await save(now.items.filter(x=>x.name!==it.name),now.sha);say('Removed');show()}catch(e){say(e.message)}};li.append(b);$('#list').append(li)});
+}
+$('#login').onsubmit=async e=>{e.preventDefault();repo=$('#repo').value.trim();key=$('#key').value.trim();
+  const r=await api('');if(!r.ok||!(await r.json()).permissions?.push){say('That key cannot edit this repository.');return}
+  localStorage.setItem('repo',repo);localStorage.setItem('key',key);$('#key').value='';say('');show().catch(x=>say(x.message))};
+$('#add').onsubmit=async e=>{e.preventDefault();const f=$('#file').files[0],name=$('#name').value.trim(),type=f.name.toLowerCase().split('.').pop();
+  if(!['glb','gif'].includes(type)||f.size>8e6){say('Use a .glb or .gif file under 8 MB.');return}
+  say('Uploading…');
+  try{const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+    const path='assets/'+Date.now()+'.'+type;await put(path,data);
+    const now=await read();await save([...now.items.filter(x=>x.name!==name),{name,type,file:path}],now.sha);
+    e.target.reset();say('Added. The cinema updates in about 2 minutes.');show()}catch(x){say(x.message)}};
+$('#out').onclick=()=>{localStorage.removeItem('key');location.reload()};
+if(key)show().catch(x=>say(x.message));
+</script>
