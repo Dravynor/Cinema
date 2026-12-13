@@ -4,7 +4,7 @@
 <h1>Cinema admin</h1>
 <form id="login"><input id="repo" value="Dravynor/Cinema" required><input id="key" type="password" placeholder="Your GitHub key (token)" required><button>Log in</button></form>
 <div id="panel" hidden>
-<form id="add"><input id="name" placeholder="Character name" maxlength="20" required><input id="file" type="file" accept=".glb,.gif" required><button>Add character</button></form>
+<form id="add"><input id="name" placeholder="Character name" maxlength="20" required><input id="file" type="file" accept=".glb,.gif" required><label style="display:block;padding:6px 0"><input id="flip" type="checkbox" style="width:auto"> Character faces the wrong way (flip it)</label><button>Add character</button></form>
 <ul id="list"></ul><button id="out">Log out</button></div>
 <p id="msg" role="status"></p>
 <script>
@@ -29,7 +29,7 @@ $('#add').onsubmit=async e=>{e.preventDefault();const f=$('#file').files[0],name
   say('Uploading…');
   try{const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
     const path='assets/'+Date.now()+'.'+type;await put(path,data);
-    const now=await read();await save([...now.items.filter(x=>x.name!==name),{name,type,file:path}],now.sha);
+    const now=await read();await save([...now.items.filter(x=>x.name!==name),{name,type,file:path,flip:$('#flip').checked}],now.sha);
     e.target.reset();say('Added. The cinema updates in about 2 minutes.');show()}catch(x){say(x.message)}};
 $('#out').onclick=()=>{localStorage.removeItem('key');location.reload()};
 if(key)show().catch(x=>say(x.message));

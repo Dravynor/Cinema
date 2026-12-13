@@ -11,7 +11,7 @@ function apply(e,name){
     if(e.applied!==name)return;
     const o=g.scene,box=new THREE.Box3().setFromObject(o),c=box.getCenter(new THREE.Vector3()),w=new THREE.Group();
     w.scale.setScalar(1.7/((box.max.y-box.min.y)||1));o.position.sub(v.set(c.x,box.min.y,c.z));w.add(o);
-    e.model=w;e.m.add(w);
+    e.model=w;e.m.add(w);w.rotation.y=it.flip?Math.PI:0;
     if(g.animations[0]){e.mix=new THREE.AnimationMixer(o);e.mix.clipAction(g.animations[0]).play();mixers.add(e.mix)}
   },undefined,()=>say('Could not load '+name));
 }
@@ -21,6 +21,7 @@ R.render=(scene,cam2)=>{
   ents.forEach(e=>{
     if(items.length&&e.applied!==(e.look||''))apply(e,e.look||'');
     const mine=eyes&&e.me;
+    if(e.model){const t=clk.elapsedTime+e.ph;e.model.position.y=Math.sin(t*2)*.03;e.model.rotation.z=Math.sin(t*1.3)*.04;}
     if(e.model||e.img)e.m.children.forEach(c=>c.visible=c===e.model&&!mine);
     if(e.img){
       v.set(e.x,e.m.position.y+.9,e.z);const d=v.distanceTo(cam2.position);v.project(cam2);
