@@ -113,22 +113,78 @@ $('#lf').onsubmit=ev=>{
     b.onclick=async()=>{const web=/^https?:/.test(location.protocol),link=web?location.href.split('#')[0]+'#'+code:'',text='Join my movie room. Code: '+code;
       try{if(navigator.share)await navigator.share(web?{text,url:link}:{text});else{await navigator.clipboard.writeText(link||code);say('Copied')}}
       catch(x){if(x.name!=='AbortError')prompt('Copy this and send it to friends',link||code)}}};
+  
   if(peer){peer.destroy();peer=null}
-  clearTimeout(window.jt);window.jt=setTimeout(()=>{if(!$('#login').hidden&&peer){peer.destroy();peer=null;$('#err').textContent='Could not connect. Open the https link in Chrome or Safari, check the host page is still open, or try another network.'}},20000);
+  clearTimeout(window.jt);
+
+  let stage='signaling';
+
+  window.jt=setTimeout(()=>{
+    if(!$('#login').hidden&&peer){
+      const message=stage==='signaling'
+        ?'Could not reach the PeerJS connection server. Check your internet connection, then try again.'
+        :'Room connection timed out. Check the room code and make sure the host is still inside the room.';
+      $('#err').textContent=message;
+      peer.destroy();peer=null;
+    }
+  },20000);
+
   peer=host?new Peer('gcinema-'+code):new Peer();
-  peer.on('error',x=>{$('#err').textContent=x.type==='peer-unavailable'?'No room with that code. Check it with your host.':'Connection problem ('+x.type+'). Open the https link in Chrome or Safari, not inside another app.';if(!$('#login').hidden){peer.destroy();peer=null}});
-  const p=peer,again=()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},1000);
-  p.on('disconnected',again);document.addEventListener('visibilitychange',()=>{if(!document.hidden)again()});
+
+  peer.on('error',x=>{
+    clearTimeout(window.jt);
+    $('#err').textContent=x.type==='peer-unavailable'
+      ?'No room with that code. Check it with your host.'
+      :'Connection problem ('+x.type+'). Open the HTTPS link in Chrome or Safari, not inside another app.';
+    if(!$('#login').hidden&&peer){peer.destroy();peer=null}
+  });
+
+  const p=peer,again=()=>setTimeout(()=>{
+    if(!p.destroyed&&p.disconnected)p.reconnect()
+  },1000);
+
+  p.on('disconnected',again);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)again()
+  });
+
   let joined=false;
+
   peer.on('open',()=>{
-    if(joined)return;joined=true;
-    if(host){$('#room').hidden=false;enter();return}
-    $('#seek').disabled=true;$('#play').hidden=true;
+    if(joined)return;
+    joined=true;
+    stage='room';
+
+    if(host){
+      clearTimeout(window.jt);
+      $('#room').hidden=false;
+      enter();
+      return;
+    }
+
+    $('#seek').disabled=true;
+    $('#play').hidden=true;
+
     hostConn=peer.connect('gcinema-'+code,{reliable:true});
-    hostConn.on('open',enter);hostConn.on('data',on);
+
+    hostConn.on('open',()=>{
+      clearTimeout(window.jt);
+      enter();
+    });
+
+    hostConn.on('data',on);
+
+    hostConn.on('error',x=>{
+      clearTimeout(window.jt);
+      $('#err').textContent='Could not join that room ('+x.type+'). Check the code and ask the host to reopen the room.';
+      if(peer){peer.destroy();peer=null}
+    });
+
     hostConn.on('close',()=>say('The host left the room.'));
   });
+
   peer.on('connection',c=>{
+
     c.on('open',()=>{conns.set(c.peer,c)});
     c.on('data',m=>{if(m.t==='ping'){c.send({t:'pong',s:m.s});return}
       if(['set','v'].includes(m.t)||(!rules.fun&&['pop','fx'].includes(m.t))||(!rules.chat&&['c','r'].includes(m.t)))return;if(!rules.chars)m.c='';m.id=c.peer;on(m);conns.forEach(o=>o!==c&&o.open&&o.send(m))});
