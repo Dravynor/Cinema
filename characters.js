@@ -9,10 +9,13 @@ function apply(e,name){
   if(it.type==='gif'){const im=new Image();im.src=it.file;im.style.cssText='position:absolute;left:0;top:0;pointer-events:none';$('#labels').prepend(im);e.img=im;return}
   new THREE.GLTFLoader().load(it.file,g=>{
     if(e.applied!==name)return;
-    const o=g.scene,box=new THREE.Box3().setFromObject(o),c=box.getCenter(new THREE.Vector3()),w=new THREE.Group();
-    w.scale.setScalar(1.7/((box.max.y-box.min.y)||1));o.position.sub(v.set(c.x,box.min.y,c.z));w.add(o);
+    const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
+    o.traverse(m=>{if(!m.isMesh)return;m.frustumCulled=false;const p=m.geometry.attributes.position;
+      for(let i=0;i<p.count;i++){if(m.isSkinnedMesh)m.boneTransform(i,v);else v.fromBufferAttribute(p,i);box.expandByPoint(v.applyMatrix4(m.matrixWorld))}});
+    const c=box.getCenter(new THREE.Vector3()),w=new THREE.Group();
+    const z=box.getSize(new THREE.Vector3());w.scale.setScalar(it.prop?1.3/(Math.max(z.x,z.y,z.z)||1):1.7/(z.y||1));e.prop=!!it.prop;o.position.sub(v.set(c.x,box.min.y,c.z));w.add(o);
     e.model=w;e.m.add(w);w.rotation.y=it.flip?Math.PI:0;
-    if(g.animations[0]){e.mix=new THREE.AnimationMixer(o);e.mix.clipAction(g.animations[0]).play();mixers.add(e.mix)}
+    if(g.animations.length){e.mix=new THREE.AnimationMixer(o);e.acts={};g.animations.forEach(c=>e.acts[c.name.toLowerCase()]=e.mix.clipAction(c));e.cur=null;mixers.add(e.mix)}
   },undefined,()=>say('Could not load '+name));
 }
 const draw=R.render;
@@ -21,7 +24,16 @@ R.render=(scene,cam2)=>{
   ents.forEach(e=>{
     if(items.length&&e.applied!==(e.look||''))apply(e,e.look||'');
     const mine=eyes&&e.me;
-    if(e.model){const t=clk.elapsedTime+e.ph;e.model.position.y=Math.sin(t*2)*.03;e.model.rotation.z=Math.sin(t*1.3)*.04;}
+    if(e.model&&!e.prop){
+      const t=clk.elapsedTime+e.ph,w=!!e.walk&&!e.sit,M=e.model;
+      /* built-in motion: walking bobs, sways and leans in; standing breathes */
+      M.position.y=w?Math.abs(Math.sin(t*9))*.07:Math.sin(t*2)*.02;
+      M.rotation.x+=((w?.12:0)-M.rotation.x)*.15;
+      M.rotation.z=w?Math.sin(t*4.5)*.07:Math.sin(t*1.3)*.03;
+      /* the model's own animations: walk when moving, idle when still */
+      if(e.acts){const ks=Object.keys(e.acts),want=(w?(ks.find(k=>/walking$/.test(k))||ks.find(k=>/walk|run/.test(k))):ks.find(k=>/idle|stand|breath/.test(k)))||ks[0];
+        if(e.cur!==want){const n=e.acts[want];n.reset().fadeIn(.25).play();if(e.cur)e.acts[e.cur].fadeOut(.25);e.cur=want}}
+    }
     if(e.model||e.img)e.m.children.forEach(c=>c.visible=c===e.model&&!mine);
     if(e.img){
       v.set(e.x,e.m.position.y+.9,e.z);const d=v.distanceTo(cam2.position);v.project(cam2);
