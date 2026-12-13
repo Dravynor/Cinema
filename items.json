@@ -1,1 +1,50 @@
-[{"name":"Robot","type":"glb","file":"robot.glb","prop":false},{"name":"Banana Guy","type":"glb","file":"banana.glb","prop":false},{"name":"Diamond Sword","type":"glb","file":"sword.glb","prop":true},{"name":"Katana","type":"glb","file":"katana.glb","prop":true},{"name":"Gundam","type":"glb","file":"assets/1797168612050.glb","flip":true},{"name":"Car","type":"glb","file":"assets/1797168632159.glb","flip":false}]
+[
+ {
+  "name": "Robot",
+  "type": "glb",
+  "file": "robot.glb",
+  "prop": false
+ },
+ {
+  "name": "Banana Guy",
+  "type": "glb",
+  "file": "banana.glb",
+  "prop": false
+ },
+ {
+  "name": "Gundam",
+  "type": "glb",
+  "file": "gundam.glb",
+  "prop": false
+ },
+ {
+  "name": "Car",
+  "type": "glb",
+  "file": "car.glb",
+  "prop": true
+ },
+ {
+  "name": "Diamond Sword",
+  "type": "glb",
+  "file": "sword.glb",
+  "prop": true
+ },
+ {
+  "name": "Katana",
+  "type": "glb",
+  "file": "katana.glb",
+  "prop": true
+ },
+ {
+  "name": "Boyfriend",
+  "type": "glb",
+  "file": "boyfriend.glb",
+  "prop": false
+ },
+ {
+  "name": "Girlfriend",
+  "type": "glb",
+  "file": "girlfriend.glb",
+  "prop": false
+ }
+]
