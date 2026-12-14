@@ -62,136 +62,87 @@ R.render=(scene,c)=>{
   const y=c.position.y;c.position.y=Math.min(9.7,y+G*1.2);c.updateMatrixWorld();
   ents.forEach(e=>proj(e));draw(scene,c);c.position.y=y;
 };
-/* real friends: host keeps the room, guests connect to it */
+/* rooms and streaming go through the server: nothing is peer-to-peer */
+window.isHost=()=>host;window.clockOffset=()=>offset;
+let host=false,ws,myId='',name='',code='',hostKey='',offset=0,state=null,hls=null,mediaUrl='';
+const others=new Map(),COL=[0xc2410c,0x0f766e,0x6d28d9,0xbe185d,0x4d7c0f,0x0e7490];
 const rules={chars:true,fun:true,chat:true};
-document.querySelectorAll('[data-r]').forEach(x=>x.onchange=()=>rules[x.dataset.r]=x.checked);
+document.querySelectorAll('[data-r]').forEach(x=>x.onchange=()=>{rules[x.dataset.r]=x.checked;pulse()});
 function applyRules(r){Object.assign(rules,r);['#pop','#grav','#disco'].forEach(i=>$(i).disabled=!rules.fun);document.querySelectorAll('#cf input,#cf button,#reacts button').forEach(x=>x.disabled=!rules.chat)}
-let peer,host=false,hostConn,name='';
-const conns=new Map(),calls=new Map(),others=new Map(),COL=[0xc2410c,0x0f766e,0x6d28d9,0xbe185d,0x4d7c0f,0x0e7490];
-send=m=>{m.id=host?'host':peer&&peer.id;(host?[...conns.values()]:hostConn?[hostConn]:[]).forEach(c=>c.open&&c.send(m))};
+send=m=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))};
 function drop(id){const e=others.get(id);if(!e)return;S.remove(e.m);e.lab.remove();if(e.img)e.img.remove();ents.splice(ents.indexOf(e),1);friends.splice(friends.indexOf(e),1);if(occ.get(key(e.gx,e.gz))===e)occ.delete(key(e.gx,e.gz));others.delete(id)}
+function enter(){
+  $('#login').hidden=true;const b=$('#invite');b.hidden=false;b.textContent='Invite: '+code;
+  b.onclick=async()=>{const url=location.origin+'/#'+code;
+    try{if(navigator.share)await navigator.share({text:'Join my movie room. Code: '+code,url});else{await navigator.clipboard.writeText(url);say('Copied')}}
+    catch(x){if(x.name!=='AbortError')prompt('Copy this and send it to friends',url)}};
+  if(host){$('#pasteF').hidden=false;$('#room').hidden=false;navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}
+  else{$('#up').hidden=true;$('#play').hidden=true;$('#seek').disabled=true}
+}
+function watch(url){ if(window.ytOn&&ytOn())ytClose(); /* viewers buffer about 30 seconds of small chunks; nothing is saved */
+  if(url===mediaUrl)return;mediaUrl=url;if(hls)hls.destroy();hls=null;
+  if(window.Hls&&Hls.isSupported()){hls=new Hls({maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30});hls.loadSource(url);hls.attachMedia(vid);
+    hls.on(Hls.Events.ERROR,(_,d)=>{if(!d.fatal)return;if(d.type==='mediaError')hls.recoverMediaError();else setTimeout(()=>hls&&hls.startLoad(),2000)})}
+  else vid.src=url;
+  useVid=true;curFile=null;scrMat.map=vtex;scrMat.needsUpdate=true;lastSec=-1;say('Movie ready.');
+}
+function follow(){ /* keep viewers on the host's timestamp */
+  if(host||!state||!useVid||vid.readyState<1||vid.seeking||(state.p&&!vid.paused&&vid.readyState<3))return;
+  const at=state.at+(state.p?(Date.now()+offset-state.ts)/1000:0),off=at-vid.currentTime;
+  playing=state.p;$('#play').textContent=state.p?'Pause':'Play';vid.playbackRate=1;
+  if(Math.abs(off)>(state.p?1.5:.3))vid.currentTime=at;else if(state.p&&Math.abs(off)>.2)vid.playbackRate=off>0?1.05:.95;
+  if(!state.p)vid.pause();else if(vid.paused&&at<vid.duration)vid.play().catch(()=>$('#tap').hidden=false);
+}
 function on(m){
   let e=others.get(m.id);
-  if(m.t==='s'){
+  if(m.t==='hello'){myId=m.id;enter()}
+  else if(m.t==='noroom'){code='';$('#login').hidden=false;$('#err').textContent='No room with that code. Check it with your host.'}
+  else if(m.t==='pong')offset=m.now-(m.s+Date.now())/2;
+  else if(m.t==='s'){
     if(!e){e=makeEnt(String(m.n).slice(0,16),COL[others.size%6],false);e.pid=m.id;e.x=e.gx=+m.x;e.z=e.gz=+m.z;others.set(m.id,e);friends.push(e);say(e.name+' joined')}
     e.look=String(m.c||'');e.rx=+m.x;e.rz=+m.z;e.fy=+m.r;e.sit=!!m.sit;
   }else if(m.t==='bye')drop(m.id);
   else if(m.t==='fx'){gOn=!!m.g;party=!!m.d;toggle('#grav',gOn);toggle('#disco',party)}
+  else if(m.t==='status')say(m.m);
   else if(m.t==='set'&&!host)applyRules(m.s);
-  else if(m.t==='pong')lag=(performance.now()-m.s)/2000;
-  else if(m.t==='v'&&!host){
-    if(!useVid||!vid.duration){playing=false;if(m.d)say('Tap Choose video and pick the same file as the host.');return}
-    if(m.d&&Math.abs(vid.duration-m.d)>2){playing=false;vid.pause();say('Different video. Choose the same file as the host.');return}
-    playing=m.p;$('#play').textContent=m.p?'Pause':'Play';
-    const at=m.at+(m.p?lag:0),off=at-vid.currentTime;vid.playbackRate=1;
-    if(!vid.seeking){if(Math.abs(off)>(m.p?1.2:.2))vid.currentTime=at;else if(m.p&&Math.abs(off)>.15)vid.playbackRate=off>0?1.06:.94}
-    if(!m.p)vid.pause();else if(vid.paused)vid.play().catch(()=>$('#tap').hidden=false);
-  }else if(e&&m.t==='c')bubble(e,String(m.m).slice(0,120));
-  else if(e&&m.t==='pop')toss(e,m.to===peer.id||(m.to==='host'&&host)?P:others.get(m.to));
+  else if(m.t==='media'&&!host)watch(m.url);
+  else if(m.t==='yt'&&!host)ytPlay(m.vid);
+  else if(m.t==='v'&&!host){state=m;if(window.ytOn&&ytOn())ytSync(m);else follow()}
+  else if(e&&m.t==='c')bubble(e,String(m.m).slice(0,120));
+  else if(e&&m.t==='pop')toss(e,m.to===myId?P:others.get(m.to));
   else if(e&&m.t==='r'&&EMOJI.includes(m.em)){const[x,y]=proj(e,1),f=document.createElement('span');f.className='fl';f.textContent=m.em;f.style.left=x+'px';f.style.top=y+'px';$('#labels').append(f);setTimeout(()=>f.remove(),1700)}
 }
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?room='+code+(host?'&host=1&key='+hostKey:''));
+  ws.onopen=()=>send({t:'ping',s:Date.now()});ws.onmessage=e=>on(JSON.parse(e.data));
+  ws.onclose=()=>{if(!code)return;others.forEach((_,id)=>drop(id));say('Reconnecting…');setTimeout(connect,2000)};
+}
+function upload(f){
+  const x=new XMLHttpRequest();x.open('POST','/upload?room='+code+'&key='+hostKey);
+  x.upload.onprogress=e=>say('Uploading for friends: '+Math.round(e.loaded/e.total*100)+'%');
+  x.onload=()=>say(x.status===200?'Friends can watch now.':x.responseText||'Upload failed.');
+  x.onerror=()=>say('Upload failed. Choose the video again.');x.send(f);
+}
+/* the host plays the local file (no server data used) and uploads it for viewers */
+$('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&host){loadFile(f);upload(f)}};
+const pulse=()=>{if(!host)return;if(!(window.ytOn&&ytOn()))send({t:'v',p:playing,at:vid.currentTime||0});send({t:'set',s:rules})};
+setInterval(pulse,2000);['play','pause','seeked'].forEach(n=>vid.addEventListener(n,()=>setTimeout(pulse,0)));
+setInterval(follow,500);setInterval(()=>send({t:'ping',s:Date.now()}),5000);
+setInterval(()=>{if(!myId||!code)return;P.look=host||rules.chars?$('#look').value:'';send({t:'s',n:name,c:P.look,x:P.x,z:P.z,r:P.m.rotation.y,sit:P.sit})},150);
 [...document.querySelectorAll('#reacts button')].forEach(b=>b.addEventListener('click',()=>send({t:'r',em:b.textContent})));
 $('#tap').onclick=()=>{vid.play();$('#tap').hidden=true};
-setInterval(()=>{if(!peer)return;P.look=host||rules.chars?$('#look').value:'';send({t:'s',n:name,c:P.look,x:P.x,z:P.z,r:P.m.rotation.y,sit:P.sit});},100);
-const tick=()=>{if(host)send({t:'set',s:rules});if(host)send({t:'v',p:playing,at:vid.currentTime||0,d:useVid?vid.duration||0:0})};
-let lag=0;setInterval(tick,500);['play','pause','seeked'].forEach(n=>vid.addEventListener(n,()=>setTimeout(tick,0)));
-setInterval(()=>{if(!host)send({t:'ping',s:performance.now()})},3000);
-/* full screen: plain video, no 3D work, smoothest on weak phones */
 const small=vid.style.cssText;
-$('#big').onclick=()=>{if(!useVid){say('Choose a video first.');return}vid.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:10';$('#shut').hidden=false};
+$('#big').onclick=()=>{if(!useVid){say('No video yet.');return}vid.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:10';$('#shut').hidden=false};
 $('#shut').onclick=()=>{vid.style.cssText=small;$('#shut').hidden=true};
 vid.onclick=()=>{if(host)$('#play').click()};
 $('#code').value=location.hash.slice(1);
 $('#lf').onsubmit=ev=>{
   ev.preventDefault();name=$('#nm').value.trim();if(!name)return;
   try{au=new(window.AudioContext||window.webkitAudioContext)()}catch(x){}
-  if(!window.Peer){$('#err').textContent='Online rooms could not load. Open the hosted link in your browser.';return}
-  let code=$('#code').value.trim().toUpperCase();host=!code;
-  if(host)code=Math.random().toString(36).slice(2,8).toUpperCase();
-  $('#err').textContent='Connecting…';
-  const enter=()=>{$('#login').hidden=true;const b=$('#invite');b.hidden=false;b.textContent='Invite: '+code;
-    b.onclick=async()=>{const web=/^https?:/.test(location.protocol),link=web?location.href.split('#')[0]+'#'+code:'',text='Join my movie room. Code: '+code;
-      try{if(navigator.share)await navigator.share(web?{text,url:link}:{text});else{await navigator.clipboard.writeText(link||code);say('Copied')}}
-      catch(x){if(x.name!=='AbortError')prompt('Copy this and send it to friends',link||code)}}};
-  
-  if(peer){peer.destroy();peer=null}
-  clearTimeout(window.jt);
-
-  let stage='signaling';
-
-  window.jt=setTimeout(()=>{
-    if(!$('#login').hidden&&peer){
-      const message=stage==='signaling'
-        ?'Could not reach the PeerJS connection server. Check your internet connection, then try again.'
-        :'Room connection timed out. Check the room code and make sure the host is still inside the room.';
-      $('#err').textContent=message;
-      peer.destroy();peer=null;
-    }
-  },20000);
-
-  peer=host?new Peer('gcinema-'+code):new Peer();
-
-  peer.on('error',x=>{
-    clearTimeout(window.jt);
-    $('#err').textContent=x.type==='peer-unavailable'
-      ?'No room with that code. Check it with your host.'
-      :'Connection problem ('+x.type+'). Open the HTTPS link in Chrome or Safari, not inside another app.';
-    if(!$('#login').hidden&&peer){peer.destroy();peer=null}
-  });
-
-  const p=peer,again=()=>setTimeout(()=>{
-    if(!p.destroyed&&p.disconnected)p.reconnect()
-  },1000);
-
-  p.on('disconnected',again);
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden)again()
-  });
-
-  let joined=false;
-
-  peer.on('open',()=>{
-    if(joined)return;
-    joined=true;
-    stage='room';
-
-    if(host){
-      clearTimeout(window.jt);
-      $('#room').hidden=false;
-      enter();
-      return;
-    }
-
-    $('#seek').disabled=true;
-    $('#play').hidden=true;
-
-    hostConn=peer.connect('gcinema-'+code,{reliable:true});
-
-    hostConn.on('open',()=>{
-      clearTimeout(window.jt);
-      enter();
-    });
-
-    hostConn.on('data',on);
-
-    hostConn.on('error',x=>{
-      clearTimeout(window.jt);
-      $('#err').textContent='Could not join that room ('+x.type+'). Check the code and ask the host to reopen the room.';
-      if(peer){peer.destroy();peer=null}
-    });
-
-    hostConn.on('close',()=>say('The host left the room.'));
-  });
-
-  peer.on('connection',c=>{
-
-    c.on('open',()=>{conns.set(c.peer,c)});
-    c.on('data',m=>{if(m.t==='ping'){c.send({t:'pong',s:m.s});return}
-      if(['set','v'].includes(m.t)||(!rules.fun&&['pop','fx'].includes(m.t))||(!rules.chat&&['c','r'].includes(m.t)))return;if(!rules.chars)m.c='';m.id=c.peer;on(m);conns.forEach(o=>o!==c&&o.open&&o.send(m))});
-    c.on('close',()=>{conns.delete(c.peer);calls.delete(c.peer);drop(c.peer);send0({t:'bye',id:c.peer})});
-  });
+  code=$('#code').value.trim().toUpperCase();host=!code;
+  if(host){code=Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'X');hostKey=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+  $('#err').textContent='Connecting…';if(ws){ws.onclose=null;ws.close()}connect();
 };
-function send0(m){conns.forEach(c=>c.open&&c.send(m))}
 /* smooth friends' walking */
 (function walk(){requestAnimationFrame(walk);others.forEach(e=>{
   const dx=e.rx-e.x,dz=e.rz-e.z;e.x+=dx*.25;e.z+=dz*.25;e.m.position.x=e.x;e.m.position.z=e.z;e.walk=Math.hypot(dx,dz)>.03;

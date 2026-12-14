@@ -4,18 +4,20 @@
 <meta name="claude:search" content="An interactive 3D movie theater watch party room with velvet curtains and stepped stadium seating that drops toward the screen. Walk a 3D character with a joystick, keys or taps, drag to turn its head, switch to eye view, sit with seated friends, chat, and play an uploaded video on the big screen. Throw popcorn, switch on zero gravity or drop a disco ball. Also called a virtual movie theater or 3D movie night lobby.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Limelight&family=Inter:wght@400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=8">
 <div id="login"><form id="lf">
 <h1>The Grand Cinema</h1><p>Watch together. No account needed.</p>
 <input class="in" id="nm" placeholder="Your name" aria-label="Your name" maxlength="16" required>
 <input class="in" id="code" placeholder="Room code (empty = new room)" aria-label="Room code" maxlength="6" autocapitalize="characters">
 <select class="in" id="look" aria-label="Character"><option value="">Classic character</option></select>
-<button class="btn pri">Enter</button><p id="err" role="alert"></p><p style="font-size:11px">3D models by Quaternius, Polygonal Mind, Bananoboi, dook and Tipatat Chennavasin, via Poly Pizza. Dress-up parts (CC BY 4.0, adapted) by sapenton8821, Tidominer, handeny, Mesh Artech and hairmaker, via Sketchfab.</p></form></div>
+<button class="btn pri">Enter</button><p id="err" role="alert"></p><p style="font-size:11px">3D models by Quaternius, Polygonal Mind, Bananoboi, dook and Tipatat Chennavasin, via Poly Pizza.</p></form></div>
 <button class="btn" id="shut" hidden style="position:fixed;z-index:11;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px)">Close</button>
 <button class="btn pri" id="tap" hidden>Tap to start the movie</button>
+<div id="yt" hidden style="position:fixed;inset:0;z-index:15;background:#000;flex-direction:column"><div id="ytbox" style="flex:1;position:relative"></div><button class="btn" id="ytx" style="position:absolute;top:12px;right:12px;z-index:16">Leave</button></div>
 <canvas id="c"></canvas>
 <div id="labels"></div>
 <div id="top">
+  <form id="pasteF" class="row" hidden style="position:relative;z-index:16"><input class="in" id="pasteU" placeholder="Paste a YouTube or video link" aria-label="Video link"><button class="btn pri">Play for all</button></form>
   <b>The Grand Cinema</b>
   <button class="btn" id="invite" hidden></button>
   <select hidden id="movie" aria-label="Choose a movie"></select>
@@ -38,7 +40,7 @@
       <div class="row"><button class="btn" id="view">Eye view</button><button class="btn" id="stand">Stand up</button></div>
     </div>
   </div>
-  <div id="fxbar">
+    <div id="fxbar">
     <button class="btn" id="pop">🍿 Throw popcorn</button>
     <button class="btn" id="grav" aria-pressed="false">🪐 Zero gravity</button>
     <button class="btn" id="disco" aria-pressed="false">🪩 Disco</button>
@@ -49,10 +51,10 @@
   </form>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="cinema.js"></script>
-<script src="party.js"></script>
-<script src="characters.js"></script>
- 
+<script src="cinema.js?v=8"></script>
+<script src="party.js?v=8"></script>
+<script src="characters.js?v=8"></script>
+<script src="youtube.js?v=8"></script>

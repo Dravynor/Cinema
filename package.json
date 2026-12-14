@@ -1,0 +1,1 @@
+{"name":"grand-cinema","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=18"},"dependencies":{"ffmpeg-static":"^5.2.0"}}
